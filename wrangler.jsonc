@@ -25,13 +25,13 @@
     {
       "binding": "OAUTH_KV",
       // Replace with the id printed by: wrangler kv namespace create OAUTH_KV
-      "id": "7a0347387a2a488da0f0f74c94fbd157"
+      "id": "8259d79bcf884e6895c976f602cf1e77"
     },
     {
       // Caches immutable past-day API responses. Created via:
       //   wrangler kv namespace create HEALTH_CACHE
       "binding": "HEALTH_CACHE",
-      "id": "f371d2aaf6ef488aa17085cb3c4cf3f9"
+      "id": "510f0687d8db450c9b42efd9dadd0fd5"
     }
   ],
   "vars": {
@@ -40,9 +40,9 @@
     // grant those, and that tool will simply return a permission error.
     "GOOGLE_OAUTH_SCOPES": "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly https://www.googleapis.com/auth/googlehealth.sleep.readonly https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly https://www.googleapis.com/auth/googlehealth.nutrition.readonly https://www.googleapis.com/auth/googlehealth.ecg.readonly https://www.googleapis.com/auth/googlehealth.irn.readonly",
     // Public origin of this Worker; used for the connector icon/website advertised to MCP clients.
-    "PUBLIC_URL": "https://google-health-mcp.a1dancole.workers.dev",
+    "PUBLIC_URL": "https://google-health-mcp.nathangodden.workers.dev",
     // IANA timezone used to resolve "today"/"last night" for date defaults.
-    "TIME_ZONE": "Europe/London"
+    "TIME_ZONE": "Australia/Perth"
   }
   // Secrets (set via `wrangler secret put`):
   //   GOOGLE_CLIENT_ID
