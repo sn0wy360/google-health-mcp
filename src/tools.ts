@@ -104,6 +104,20 @@ function hintFor(message: string): string | undefined {
   return undefined;
 }
 
+/** Promise.all with at most `limit` tasks running at once; keeps order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 function errorResult(err: unknown) {
   const message = err instanceof Error ? err.message : String(err);
   const hint = hintFor(message);
@@ -524,20 +538,20 @@ export function registerTools(
         { metric: "irregular_rhythm_notification", run: () => client.listByDate(DATA_TYPE.irregularRhythm, start, end, BY_SAMPLE_TIME) },
       ];
 
-      const results = await Promise.all(
-        probes.map(async (p) => {
-          try {
-            const points = countItems(await p.run());
-            return { metric: p.metric, status: points > 0 ? "ok" : "empty", points };
-          } catch (err) {
-            return {
-              metric: p.metric,
-              status: "error",
-              error: err instanceof Error ? err.message : String(err),
-            };
-          }
-        }),
-      );
+      // Probe a few at a time: Cloudflare caps outgoing requests per call, and
+      // an expired token would otherwise make every probe fail and retry at once.
+      const results = await mapLimit(probes, 4, async (p) => {
+        try {
+          const points = countItems(await p.run());
+          return { metric: p.metric, status: points > 0 ? "ok" : "empty", points };
+        } catch (err) {
+          return {
+            metric: p.metric,
+            status: "error",
+            error: err instanceof Error ? err.message : String(err),
+          };
+        }
+      });
 
       return jsonResult({ window: { start, end }, timeZone, results });
     },

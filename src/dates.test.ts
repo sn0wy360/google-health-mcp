@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toCivilDate, nextDayIso, isoInTz, todayIso, isoDaysAgo, buildTimeFilter } from "./dates";
+import { toCivilDate, nextDayIso, isoInTz, todayIso, isoDaysAgo, dayStartUtc, buildTimeFilter } from "./dates";
 
 describe("toCivilDate", () => {
   it("parses a YYYY-MM-DD string into google.type.Date parts", () => {
@@ -75,6 +75,28 @@ describe("buildTimeFilter (the member-path bug class)", () => {
       buildTimeFilter("sleep", "2026-06-10", "2026-06-10", { timeMember: "interval.end_time", physical: true }),
     ).toBe(
       'sleep.interval.end_time >= "2026-06-10T00:00:00Z" AND sleep.interval.end_time < "2026-06-11T00:00:00Z"',
+    );
+  });
+});
+
+describe("dayStartUtc (early wake-ups east of UTC)", () => {
+  it("finds local midnight, including on daylight-saving days", () => {
+    expect(dayStartUtc("2026-12-22", "UTC")).toBe("2026-12-22T00:00:00Z");
+    expect(dayStartUtc("2026-12-22", "Australia/Perth")).toBe("2026-12-21T16:00:00Z");
+    expect(dayStartUtc("2026-03-29", "Europe/London")).toBe("2026-03-29T00:00:00Z");
+    expect(dayStartUtc("2026-03-30", "Europe/London")).toBe("2026-03-29T23:00:00Z");
+    expect(dayStartUtc("2026-10-05", "Australia/Sydney")).toBe("2026-10-04T13:00:00Z");
+  });
+
+  it("puts a 3:15am Perth wake-up on the right day", () => {
+    expect(
+      buildTimeFilter("sleep", "2026-12-22", "2026-12-22", {
+        timeMember: "interval.end_time",
+        physical: true,
+        timeZone: "Australia/Perth",
+      }),
+    ).toBe(
+      'sleep.interval.end_time >= "2026-12-21T16:00:00Z" AND sleep.interval.end_time < "2026-12-22T16:00:00Z"',
     );
   });
 });

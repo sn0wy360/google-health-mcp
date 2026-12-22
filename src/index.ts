@@ -33,10 +33,14 @@ export class GoogleHealthMCP extends McpAgent<Env, Record<string, never>, Props>
   });
 
   async init() {
-    registerTools(
-      this.server,
-      () =>
-        new GoogleHealthClient({
+    // Reuse one client so a refreshed token carries over between tool calls.
+    // Rebuilt if the user reconnects and new credentials arrive.
+    let client: GoogleHealthClient | undefined;
+    let clientToken: string | undefined;
+    const getClient = () => {
+      if (!client || clientToken !== this.props.accessToken) {
+        clientToken = this.props.accessToken;
+        client = new GoogleHealthClient({
           accessToken: this.props.accessToken,
           refreshToken: this.props.refreshToken,
           clientId: this.env.GOOGLE_CLIENT_ID,
@@ -44,7 +48,13 @@ export class GoogleHealthMCP extends McpAgent<Env, Record<string, never>, Props>
           cache: this.env.HEALTH_CACHE,
           userId: this.props.email,
           timeZone: this.env.TIME_ZONE || "Europe/London",
-        }),
+        });
+      }
+      return client;
+    };
+    registerTools(
+      this.server,
+      getClient,
       this.env.TIME_ZONE || "Europe/London",
       () => this.purgeCache(),
     );

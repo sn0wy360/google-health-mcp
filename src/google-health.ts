@@ -40,6 +40,8 @@ export interface GoogleHealthClientOptions {
 
 export class GoogleHealthClient {
   private accessToken: string;
+  /** In-flight token refresh, shared by every request that hits a 401. */
+  private refreshing?: Promise<void>;
   private readonly refreshToken?: string;
   private readonly clientId: string;
   private readonly clientSecret: string;
@@ -175,8 +177,9 @@ export class GoogleHealthClient {
     const filter = buildTimeFilter(dataType, startDate, endDate, {
       timeMember: opts.timeMember,
       physical: opts.physical,
+      timeZone: this.timeZone,
     });
-    const cacheKey = ["reconcile", dataType, startDate, endDate, opts.timeMember, opts.physical, opts.dataSourceFamily];
+    const cacheKey = ["reconcile", dataType, startDate, endDate, opts.timeMember, opts.physical, opts.dataSourceFamily, this.timeZone];
     return this.withCache(cacheKey, endDate, () =>
       this.paginate("dataPoints", (pageToken) => {
         const params = new URLSearchParams({ filter });
@@ -209,8 +212,9 @@ export class GoogleHealthClient {
     const filter = buildTimeFilter(dataType, startDate, endDate, {
       timeMember: opts.timeMember,
       physical: opts.physical,
+      timeZone: this.timeZone,
     });
-    const cacheKey = ["listByDate", dataType, startDate, endDate, opts.timeMember, opts.physical];
+    const cacheKey = ["listByDate", dataType, startDate, endDate, opts.timeMember, opts.physical, this.timeZone];
     return this.withCache(cacheKey, endDate, () =>
       this.paginate("dataPoints", (pageToken) => {
         const params = new URLSearchParams({ filter });
@@ -263,17 +267,24 @@ export class GoogleHealthClient {
     init: RequestInit,
     state: { authRetried: boolean; attempt: number } = { authRetried: false, attempt: 0 },
   ): Promise<unknown> {
+    const tokenUsed = this.accessToken;
     const res = await fetch(url, {
       ...init,
       headers: {
-        Authorization: `Bearer ${this.accessToken}`,
+        Authorization: `Bearer ${tokenUsed}`,
         "Content-Type": "application/json",
         ...(init.headers ?? {}),
       },
     });
 
     if (res.status === 401 && this.refreshToken && !state.authRetried) {
-      await this.refresh();
+      // Skip if a parallel request already swapped the expired token.
+      if (this.accessToken === tokenUsed) {
+        this.refreshing ??= this.refresh().finally(() => {
+          this.refreshing = undefined;
+        });
+        await this.refreshing;
+      }
       return this.request(url, init, { ...state, authRetried: true });
     }
 

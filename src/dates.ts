@@ -55,6 +55,35 @@ export function isoDaysAgo(days: number, timeZone: string, now: Date = new Date(
 }
 
 /**
+ * The UTC instant ("...Z") at which a calendar day begins in `timeZone`.
+ * e.g. 2026-12-22 in Australia/Perth begins at 2026-12-21T16:00:00Z.
+ */
+export function dayStartUtc(isoDate: string, timeZone: string): string {
+  const { year, month, day } = toCivilDate(isoDate);
+  const wallClock = Date.UTC(year, month - 1, day);
+  const offsetAt = (ms: number) => {
+    const parts: Record<string, number> = {};
+    for (const p of new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    }).formatToParts(new Date(ms))) {
+      if (p.type !== "literal") parts[p.type] = parseInt(p.value, 10);
+    }
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second) - ms;
+  };
+  // The second pass settles days when daylight saving changes the offset.
+  const guess = wallClock - offsetAt(wallClock);
+  const instant = wallClock - offsetAt(guess);
+  return new Date(instant).toISOString().replace(".000Z", "Z");
+}
+
+/**
  * Build the AIP-160 filter string for a list/reconcile query over an inclusive
  * date range. The filterable time member varies by data type — this is the
  * spot that caused most of the API errors, so it lives here, pure and tested:
@@ -70,10 +99,11 @@ export function buildTimeFilter(
   dataType: string,
   startDate: string,
   endDateInclusive: string,
-  opts: { timeMember?: string; physical?: boolean } = {},
+  opts: { timeMember?: string; physical?: boolean; timeZone?: string } = {},
 ): string {
   const field = `${dataType.replace(/-/g, "_")}.${opts.timeMember ?? "interval.civil_start_time"}`;
-  // Physical-time members are Timestamps (need a Z); civil members take a plain date.
-  const fmt = (iso: string) => (opts.physical ? `${iso}T00:00:00Z` : iso);
+  // Physical-time members are Timestamps: use the instant the local day begins,
+  // or early wake-ups east of UTC land on the wrong day. Civil members take a plain date.
+  const fmt = (iso: string) => (opts.physical ? dayStartUtc(iso, opts.timeZone ?? "UTC") : iso);
   return `${field} >= "${fmt(startDate)}" AND ${field} < "${fmt(nextDayIso(endDateInclusive))}"`;
 }
